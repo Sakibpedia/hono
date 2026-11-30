@@ -2862,6 +2862,50 @@ describe('DOM', () => {
       expect(effectCount).toBe(2)
       expect(cleanupCount).toBe(1)
     })
+
+    it('compares dependencies with Object.is', async () => {
+      let effectCount = 0
+      let cleanupCount = 0
+
+      const App = () => {
+        const [count, setCount] = useState(0)
+        useEffect(() => {
+          effectCount++
+          return () => {
+            cleanupCount++
+          }
+        }, [NaN])
+        return <button onClick={() => setCount(count + 1)}>{count}</button>
+      }
+      render(<App />, root)
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(effectCount).toBe(1)
+      root.querySelector('button')?.click()
+      await Promise.resolve()
+      await new Promise((resolve) => setTimeout(resolve))
+      // NaN is unchanged according to Object.is, so the effect must not rerun
+      expect(effectCount).toBe(1)
+      expect(cleanupCount).toBe(0)
+    })
+
+    it('reruns when a dependency changes from 0 to -0', async () => {
+      const results: number[] = []
+
+      const App = () => {
+        const [value, setValue] = useState(0)
+        useEffect(() => {
+          results.push(1 / value)
+        }, [value])
+        return <button onClick={() => setValue(-0)}>{Object.is(value, -0) ? '-0' : '0'}</button>
+      }
+      render(<App />, root)
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(results).toEqual([Infinity])
+      root.querySelector('button')?.click()
+      await Promise.resolve()
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(results).toEqual([Infinity, -Infinity])
+    })
   })
 
   describe('useLayoutEffect', () => {
